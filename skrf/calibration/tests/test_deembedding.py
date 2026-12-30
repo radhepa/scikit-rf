@@ -593,6 +593,47 @@ class DeembeddingTestCase(unittest.TestCase):
         self.assertTrue(np.round(qm['causality']['value'], 4) == 10.0500,
                         'TD quality causality violation')
 
+    def test_IEEEP370_td_se_quality_with_dc(self):
+        """
+        Test IEEEP370_TD_QM with data that already have a dc point.
+
+        The sweep is already harmonic from dc, so the extrapolation has to
+        return the data unchanged. A line with gain has to be reported as not
+        passive, with or without the dc point.
+        """
+        freq = rf.Frequency(0, 10, 1001, 'GHz')
+        gamma = 0.35 * np.sqrt(freq.f / 1e9) * (1 + 1j) + 2j * pi * freq.f * 1.8 / c
+        m = rf.media.DefinedGammaZ0(frequency = freq, z0_port = 50, z0 = 52.5, gamma = gamma)
+        ntwk = m.line(0.050, 'm')
+        ntwk.s[:, 1, 0] = 1.137 * ntwk.s[:, 1, 0]
+        ntwk.s[:, 0, 1] = 1.137 * ntwk.s[:, 0, 1]
+        td_qm = IEEEP370_TD_QM(1e9, 32, 0.4, 1, 2)
+
+        extrapolated = td_qm.extrapolate_to_dc(ntwk)
+        np.testing.assert_allclose(extrapolated.f, ntwk.f)
+        np.testing.assert_allclose(extrapolated.s, ntwk.s, atol = 1e-9)
+        without_dc = td_qm.extrapolate_to_dc(ntwk[1:])
+        np.testing.assert_allclose(without_dc.s[1:], ntwk.s[1:], atol = 1e-9)
+
+        for data in (ntwk, ntwk[1:]):
+            qm = td_qm.check_se_quality(data)
+            self.assertEqual(qm['passivity']['evaluation'], 'poor')
+
+    def test_IEEEP370_td_extrapolate_to_dc_rounding(self):
+        """
+        Test IEEEP370_TD_QM with a last harmonic just above the last point.
+
+        With these sweeps, the last harmonic is larger than the last frequency
+        by a floating-point rounding error. It must not raise an error.
+        """
+        freq = rf.Frequency(0, 8.3, 101, 'GHz')
+        ntwk = rf.media.DefinedGammaZ0(frequency = freq, gamma = 2j * pi * freq.f / c).line(0.01, 'm')
+        td_qm = IEEEP370_TD_QM(1e9, 32, 0.4, 1, 2)
+        for data in (ntwk, ntwk[1:]):
+            extrapolated = td_qm.extrapolate_to_dc(data)
+            np.testing.assert_allclose(extrapolated.f, ntwk.f)
+            np.testing.assert_allclose(extrapolated.s[1:], ntwk.s[1:], atol = 1e-9)
+
 
 # ---------------------------------------------------------------------------
 # Synthetic N coupled lines, for Modal_NZC_2xThru

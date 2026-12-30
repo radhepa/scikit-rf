@@ -2297,13 +2297,13 @@ class IEEEP370_TD_QM:
                 # dc extrapolation
                 if f[0] == 0:
                     s[:, i, j] = ntwk.s[:, i, j]
-                    s[0] = np.real(s[0, i, j])
+                    s[0, i, j] = np.real(s[0, i, j])
                 else:
                     s[:, i, j] = self.extrapolate_to_dc_ij(f, f_new,
                                               ntwk.s[:, i, j])
-                    # interpolate to the harmonic sweep
-                    s_interp[:, i, j] = self.interpolate_ij(f_extra, f_interp,
-                                                   s[:, i, j])
+                # interpolate to the harmonic sweep
+                s_interp[:, i, j] = self.interpolate_ij(f_extra, f_interp,
+                                               s[:, i, j])
         # enforce passivity of extrapolated points
         i = 0
         D_max = np.max(np.array([1., norm_0]))
@@ -2743,8 +2743,8 @@ class IEEEP370_TD_QM:
         delay = np.max([0, self.get_delay(f, -np.unwrap(np.angle(s_ij)))])
         # extract delay to smooth original function
         s_ij = s_ij * np.exp(1j * 2 * np.pi * f * delay)
-        # interpolate
-        interp = scipy.interpolate.interp1d(f, s_ij)
+        # interpolate, the last harmonic can be a rounding error above the last point
+        interp = scipy.interpolate.interp1d(f, s_ij, fill_value = 'extrapolate')
         s_ij_interp = interp(f_new)
         # return delay
         s_ij_interp = s_ij_interp * \
